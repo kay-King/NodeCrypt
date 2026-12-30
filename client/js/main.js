@@ -266,6 +266,7 @@ window.addEventListener('DOMContentLoaded', () => {
 				imagePasteHandler.refreshPlaceholder(); // 更新 placeholder 状态
 			}
 			autoGrowInput(); // 调整输入框高度
+			input.focus(); // 发送后保持焦点，手机键盘不收起，可连续发送
 		}
 	}
 	
@@ -273,6 +274,9 @@ window.addEventListener('DOMContentLoaded', () => {
 	// Add click event for send button
 	const sendButton = document.querySelector('.send-message-btn');
 	if (sendButton) {
+		// 点发送时不抢输入框焦点，避免手机键盘收起
+		sendButton.addEventListener('pointerdown', (e) => e.preventDefault());
+		sendButton.addEventListener('mousedown', (e) => e.preventDefault());
 		sendButton.addEventListener('click', sendMessage);
 	}
 	
