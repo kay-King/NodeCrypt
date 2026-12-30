@@ -89,7 +89,8 @@
 		box-sizing: border-box;
 		margin: 0;
 		padding: 5px 15px calc(10px + env(safe-area-inset-bottom)) 10px;
-		z-index: 1200;
+		/* 低于遮罩(999)/侧栏(1000)：侧栏打开时输入框被遮罩盖住变暗，不浮在上面 */
+		z-index: 10;
 	}
 
 	* {
