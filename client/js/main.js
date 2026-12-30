@@ -105,6 +105,21 @@ window.downloadFile = downloadFile;
 
 // 当 DOM 内容加载完成后执行初始化逻辑
 // Run initialization logic when the DOM content is fully loaded
+// 移动端键盘布局：以 visualViewport 高度驱动容器高度，顶栏固定、消息区收缩、输入框贴键盘上方
+// Mobile keyboard layout: drive container height from visualViewport so the header stays,
+// the message area shrinks, and the input sits above the keyboard instead of the page scrolling up.
+if (window.visualViewport) {
+	const syncViewportHeight = () => {
+		const vv = window.visualViewport;
+		document.documentElement.style.setProperty('--app-height', vv.height + 'px');
+		document.documentElement.style.setProperty('--vv-top', vv.offsetTop + 'px');
+		if (window.scrollY !== 0) window.scrollTo(0, 0);
+	};
+	window.visualViewport.addEventListener('resize', syncViewportHeight);
+	window.visualViewport.addEventListener('scroll', syncViewportHeight);
+	syncViewportHeight();
+}
+
 window.addEventListener('DOMContentLoaded', () => {
 	// 移除预加载样式类，允许过渡效果
 	// Remove preload class to allow transitions
