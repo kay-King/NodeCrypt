@@ -111,6 +111,19 @@ window.downloadFile = downloadFile;
 if (window.visualViewport) {
 	let fullHeight = 0;
 	let lastWidth = window.innerWidth;
+	// 贴底跟踪：用户在最新消息附近时，键盘开合/聚焦后自动滚到底；
+	// 正在上翻看历史（离底部较远）时不强制打断。
+	const chatArea = document.getElementById('chat-area');
+	let stickToBottom = true;
+	const nearBottom = () => !chatArea ||
+		chatArea.scrollHeight - chatArea.scrollTop - chatArea.clientHeight < 120;
+	if (chatArea) {
+		chatArea.addEventListener('scroll', () => { stickToBottom = nearBottom(); }, { passive: true });
+	}
+	const scrollChatToBottom = () => {
+		// 瞬间到位，不要平滑滚动动画
+		if (chatArea && stickToBottom) chatArea.scrollTo({ top: chatArea.scrollHeight, behavior: 'instant' });
+	};
 	const syncViewportHeight = () => {
 		const vv = window.visualViewport;
 		// 背景锚定全高：只记录见过的最大高度，键盘打开时不缩小、只裁切
@@ -120,10 +133,20 @@ if (window.visualViewport) {
 		document.documentElement.style.setProperty('--app-height-full', fullHeight + 'px');
 		document.documentElement.style.setProperty('--vv-top', vv.offsetTop + 'px');
 		if (window.scrollY !== 0) window.scrollTo(0, 0);
+		// 视口收缩（键盘打开）后布局变化，贴底时滚到最新消息
+		requestAnimationFrame(scrollChatToBottom);
 	};
 	window.visualViewport.addEventListener('resize', syncViewportHeight);
 	window.visualViewport.addEventListener('scroll', syncViewportHeight);
 	syncViewportHeight();
+	// 输入框聚焦（键盘将打开）时贴底滚到最新，动画期间再补一次
+	const msgInput = document.querySelector('.input-message-input');
+	if (msgInput) {
+		msgInput.addEventListener('focus', () => {
+			requestAnimationFrame(scrollChatToBottom);
+			setTimeout(scrollChatToBottom, 350);
+		});
+	}
 }
 
 window.addEventListener('DOMContentLoaded', () => {

@@ -72,6 +72,8 @@
 		min-height: 0;
 		flex: 1 1 auto;
 		overflow-y: auto;
+		/* 滚到最新瞬间到位，不要平滑动画 */
+		scroll-behavior: auto;
 		box-sizing: border-box;
 		background: none;
 		margin: 0;
