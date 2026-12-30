@@ -2,7 +2,20 @@
 
 	:root {
 		--app-height: 100dvh;
+		--app-height-full: 100dvh;
 		--vv-top: 0px;
+	}
+
+	/* 背景锚定全高，键盘打开只裁切不缩放，图案大小不变 */
+	.main {
+		background-size: 100% var(--app-height-full) !important;
+		background-position: center top !important;
+		background-repeat: no-repeat !important;
+	}
+
+	.main::before {
+		inset: 0 0 auto 0;
+		height: var(--app-height-full);
 	}
 
 	html,

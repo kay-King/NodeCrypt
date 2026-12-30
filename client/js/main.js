@@ -109,9 +109,15 @@ window.downloadFile = downloadFile;
 // Mobile keyboard layout: drive container height from visualViewport so the header stays,
 // the message area shrinks, and the input sits above the keyboard instead of the page scrolling up.
 if (window.visualViewport) {
+	let fullHeight = 0;
+	let lastWidth = window.innerWidth;
 	const syncViewportHeight = () => {
 		const vv = window.visualViewport;
+		// 背景锚定全高：只记录见过的最大高度，键盘打开时不缩小、只裁切
+		if (window.innerWidth !== lastWidth) { lastWidth = window.innerWidth; fullHeight = 0; }
+		fullHeight = Math.max(fullHeight, vv.height);
 		document.documentElement.style.setProperty('--app-height', vv.height + 'px');
+		document.documentElement.style.setProperty('--app-height-full', fullHeight + 'px');
 		document.documentElement.style.setProperty('--vv-top', vv.offsetTop + 'px');
 		if (window.scrollY !== 0) window.scrollTo(0, 0);
 	};
