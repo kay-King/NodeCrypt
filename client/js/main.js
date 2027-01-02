@@ -103,6 +103,18 @@ window.setupEmojiPicker = setupEmojiPicker;
 window.handleFileMessage = handleFileMessage;
 window.downloadFile = downloadFile;
 
+// 文件开始消息可能因连接抖动重发，本地聊天记录只插一次
+const loggedFileStarts = new Set();
+
+// 同一个私聊目标短时间内只提示一次：投递重试期间不能反复刷同一条
+const privateFailAt = new Map();
+const notifyPrivateFail = (targetId, text) => {
+	const now = Date.now();
+	if (now - (privateFailAt.get(targetId) || 0) < 8000) return;
+	privateFailAt.set(targetId, now);
+	addSystemMsg(text);
+};
+
 // 当 DOM 内容加载完成后执行初始化逻辑
 // Run initialization logic when the DOM content is fully loaded
 // 移动端键盘布局：以 visualViewport 高度驱动容器高度，顶栏固定、消息区收缩、输入框贴键盘上方
@@ -262,7 +274,7 @@ window.addEventListener('DOMContentLoaded', () => {
 						const encryptedMessageForServer = rd.chat.encryptServerMessage(serverRelayPayload, rd.chat.serverShared);						rd.chat.sendMessage(encryptedMessageForServer);
 						addMsg(messageContent, false, 'image_private');
 					} else {
-						addSystemMsg(`${t('system.private_message_failed', 'Cannot send private message to')} ${rd.privateChatTargetName}. ${t('system.user_not_connected', 'User might not be fully connected.')}`)
+						notifyPrivateFail(rd.privateChatTargetId, `${t('system.private_message_failed', 'Cannot send private message to')} ${rd.privateChatTargetName}. ${t('system.user_not_connected', 'User might not be fully connected.')}`)
 					}
 				} else {
 					// 公共频道图片消息发送
@@ -294,7 +306,7 @@ window.addEventListener('DOMContentLoaded', () => {
 						const encryptedMessageForServer = rd.chat.encryptServerMessage(serverRelayPayload, rd.chat.serverShared);
 						rd.chat.sendMessage(encryptedMessageForServer);					addMsg(text, false, 'text_private');
 					} else {
-						addSystemMsg(`${t('system.private_message_failed', 'Cannot send private message to')} ${rd.privateChatTargetName}. ${t('system.user_not_connected', 'User might not be fully connected.')}`)
+						notifyPrivateFail(rd.privateChatTargetId, `${t('system.private_message_failed', 'Cannot send private message to')} ${rd.privateChatTargetName}. ${t('system.user_not_connected', 'User might not be fully connected.')}`)
 					}
 				} else {
 					// 公共频道消息发送
@@ -330,47 +342,42 @@ window.addEventListener('DOMContentLoaded', () => {
 		inputSelector: '.input-message-input', // 消息输入框选择器 / Message input selector
 		attachBtnSelector: '.chat-attach-btn', // 附件按钮选择器 / Attach button selector
 		fileInputSelector: '.new-message-wrapper input[type="file"]', // 文件输入框选择器 / File input selector
-		onSend: (message) => {
-			const rd = roomsData[activeRoomIndex];
-			if (rd && rd.chat) {
-				const userName = rd.myUserName || '';
-				const msgWithUser = { ...message, userName };
-				if (rd.privateChatTargetId) {
-					// 私聊文件加密并发送
-					// Encrypt and send private file message
-					const targetClient = rd.chat.channel[rd.privateChatTargetId];
-					if (targetClient && targetClient.shared) {
-						const clientMessagePayload = {
-							a: 'm',
-							t: msgWithUser.type + '_private',
-							d: msgWithUser
-						};
-						const encryptedClientMessage = rd.chat.encryptClientMessage(clientMessagePayload, targetClient.shared);
-						const serverRelayPayload = {
-							a: 'c',
-							p: encryptedClientMessage,
-							c: rd.privateChatTargetId
-						};
-						const encryptedMessageForServer = rd.chat.encryptServerMessage(serverRelayPayload, rd.chat.serverShared);
-						rd.chat.sendMessage(encryptedMessageForServer);
-						
-						// 添加到自己的聊天记录
-						if (msgWithUser.type === 'file_start') {
-							addMsg(msgWithUser, false, 'file_private');
-						}					} else {
-						addSystemMsg(`${t('system.private_file_failed', 'Cannot send private file to')} ${rd.privateChatTargetName}. ${t('system.user_not_connected', 'User might not be fully connected.')}`)
-					}
-				} else {
-					// 公共频道文件发送
-					// Send file to public channel
-					rd.chat.sendChannelMessage(msgWithUser.type, msgWithUser);
-					
-					// 添加到自己的聊天记录
-					if (msgWithUser.type === 'file_start') {
-						addMsg(msgWithUser, false, 'file');
-					}
+		onSend: (message, targetRoom) => {
+			const rd = targetRoom || roomsData[activeRoomIndex];
+			if (!rd || !rd.chat) {
+				return false;
+			}
+			const userName = rd.myUserName || '';
+			const msgWithUser = { ...message, userName };
+			// 分卷只在这里记一次本地记录，重连重发不会重复插入
+			const logFileStart = (kind) => {
+				if (msgWithUser.type === 'file_start' && !loggedFileStarts.has(msgWithUser.fileId)) {
+					loggedFileStarts.add(msgWithUser.fileId);
+					addMsg(msgWithUser, false, kind);
 				}
-			}		}
+			};
+			if (rd.privateChatTargetId) {
+				// 私聊文件加密并发送
+				// Encrypt and send private file message
+				const targetClient = rd.chat.channel[rd.privateChatTargetId];
+				if (!targetClient || !targetClient.shared) {
+					notifyPrivateFail(rd.privateChatTargetId, `${t('system.private_file_failed', 'Cannot send private file to')} ${rd.privateChatTargetName}. ${t('system.user_not_connected', 'User might not be fully connected.')}`)
+					return false;
+				}
+				return rd.chat.sendPrivateMessageAsync(msgWithUser.type + '_private', msgWithUser, rd.privateChatTargetId)
+					.then((sent) => {
+						if (sent) logFileStart('file_private');
+						return sent;
+					});
+			}
+			// 公共频道文件发送，加密在线程池完成，返回 Promise
+			// Send file to public channel
+			return rd.chat.sendChannelMessageAsync(msgWithUser.type, msgWithUser)
+				.then((sent) => {
+					if (sent) logFileStart('file');
+					return sent;
+				});
+		}
 	});
 
 
